@@ -1876,12 +1876,19 @@ function handleOfficeSelectChange(officeName) {
 
   const currentEmail = (googleAuthUser && googleAuthUser.email) ? googleAuthUser.email.toLowerCase().trim() : '';
   const existingData = inventoryStore[officeName];
-  const isAdmin = (activeSession === 'admin');
+  const isAdmin = checkIsUserAdmin();
+
+  // Check if office has an active lock in the authoritative office locks registry
+  const otLocks = JSON.parse(localStorage.getItem('mvd_ot_office_locks') || '{}');
+  const otOwner = (getOfficeLockEmail(officeName, otLocks) || '').toLowerCase().trim();
 
   if (existingData) {
-    const ownerEmail = (existingData.createdOfficerEmail || existingData.submittedByEmail || existingData.updatedOfficerEmail || existingData.entryOfficerEmail || '').toLowerCase().trim();
+    const dataOwner = (existingData.createdOfficerEmail || existingData.submittedByEmail || existingData.updatedOfficerEmail || existingData.entryOfficerEmail || '').toLowerCase().trim();
+    // Active lock is either assigned in registry (otOwner) or recorded in data entry (dataOwner)
+    const activeLockEmail = otOwner || dataOwner;
 
-    if (isAdmin || (ownerEmail && currentEmail && ownerEmail === currentEmail)) {
+    // Accessible if user is Admin, or if office is Open (!activeLockEmail), or if user is the authorized owner
+    if (isAdmin || !activeLockEmail || (currentEmail && activeLockEmail === currentEmail)) {
       toggleFormFieldsDisabled(false);
       populateFormWithData(existingData);
 
@@ -1894,6 +1901,11 @@ function handleOfficeSelectChange(officeName) {
           alertBox.style.borderColor = '#bfdbfe';
           alertBox.style.color = '#1e40af';
           alertText.innerHTML = `<div><i class="fa-solid fa-user-shield" style="color:#1d4ed8;"></i> <span><strong>Admin Direct Entry Mode:</strong> Viewing and editing saved data for <strong>"${escapeHtml(officeName)}"</strong>.</span></div>`;
+        } else if (!activeLockEmail) {
+          alertBox.style.background = '#f0fdf4';
+          alertBox.style.borderColor = '#a7f3d0';
+          alertBox.style.color = '#064e3b';
+          alertText.innerHTML = `<div><i class="fa-solid fa-lock-open" style="color:#047857;"></i> <span>Office status is <strong>Open</strong>. You may add or edit details for <strong>"${escapeHtml(officeName)}"</strong>.</span></div>`;
         } else {
           alertBox.style.background = '#f0fdf4';
           alertBox.style.borderColor = '#a7f3d0';
@@ -1909,7 +1921,7 @@ function handleOfficeSelectChange(officeName) {
       resetPublicFormFieldsOnly();
       toggleFormFieldsDisabled(true);
 
-      const displayOwner = ownerEmail || 'another Google Account';
+      const displayOwner = activeLockEmail || 'another Google Account';
 
       if (alertBox && alertText) {
         alertBox.style.background = '#fef2f2';
@@ -1927,10 +1939,7 @@ function handleOfficeSelectChange(officeName) {
     }
   } else {
     // Check if office is locked in Officer Training locks
-    const otLocks = JSON.parse(localStorage.getItem('mvd_ot_office_locks') || '{}');
-    const otOwner = getOfficeLockEmail(officeName, otLocks);
-
-    if (otOwner && (!currentEmail || otOwner.toLowerCase() !== currentEmail.toLowerCase())) {
+    if (otOwner && (!currentEmail || otOwner.toLowerCase() !== currentEmail.toLowerCase()) && !isAdmin) {
       if (btnDeleteForm) btnDeleteForm.style.display = 'none';
       if (btnDeleteAlert) btnDeleteAlert.style.display = 'none';
       resetPublicFormFieldsOnly();
@@ -3347,7 +3356,7 @@ function logoutAdmin() {
 
 async function handleAdminManualSyncSupabase() {
   const syncBtn = document.getElementById('btnAdminSyncSupabase');
-  const origHtml = syncBtn ? syncBtn.innerHTML : '<i class="fa-solid fa-arrows-rotate"></i> Synchronise with Supabase';
+  const origHtml = '<i class="fa-solid fa-arrows-rotate"></i> Synchronise with Supabase';
 
   if (syncBtn) {
     syncBtn.disabled = true;
@@ -3373,61 +3382,42 @@ async function handleAdminManualSyncSupabase() {
       if (typeof saveOfficeLocksToSupabase === 'function') {
         await saveOfficeLocksToSupabase(locks);
       }
-      if (typeof syncOfficeLocksFromSupabase === 'function') {
-        await syncOfficeLocksFromSupabase();
-      }
     } catch (errLocks) {
       console.warn('Manual sync: Office locks push notice:', errLocks);
     }
 
-    // 3. Push any local IT Equipment records to Supabase
-    try {
-      const invStore = JSON.parse(localStorage.getItem('mvd_it_inventory_store') || '{}');
-      const invEntries = Object.entries(invStore);
-      if (invEntries.length > 0 && typeof saveRecordToSupabase === 'function') {
-        for (const [offName, rec] of invEntries) {
-          if (rec) {
-            if (!rec.officeName) rec.officeName = offName;
-            await saveRecordToSupabase(rec);
-          }
-        }
-      }
-    } catch (errInv) {
-      console.warn('Manual sync: Equipment push notice:', errInv);
-    }
-
-    // 4. Push any local Officer Qualifications & Profiles to Supabase
-    try {
-      const profStore = JSON.parse(localStorage.getItem('mvd_ot_profiles_store') || '[]');
-      if (Array.isArray(profStore) && profStore.length > 0 && typeof saveOfficerQualificationToSupabase === 'function') {
-        for (const prof of profStore) {
-          if (prof && prof.pen) {
-            await saveOfficerQualificationToSupabase(prof);
-          }
-        }
-      }
-    } catch (errProf) {
-      console.warn('Manual sync: Officer profiles push notice:', errProf);
-    }
-
-    // 5. Pull latest data from Supabase backend to ensure complete bidirectional sync
+    // 3. Fast parallel pull from Supabase backend for complete bidirectional sync
+    const syncPromises = [];
     if (typeof syncWithSupabaseBackend === 'function') {
-      await syncWithSupabaseBackend();
+      syncPromises.push(syncWithSupabaseBackend());
+    }
+    if (typeof syncOfficeLocksFromSupabase === 'function') {
+      syncPromises.push(syncOfficeLocksFromSupabase());
     }
     if (typeof syncOfficerProfilesWithSupabase === 'function') {
-      await syncOfficerProfilesWithSupabase();
+      syncPromises.push(syncOfficerProfilesWithSupabase());
     }
     if (typeof syncOfficerReportsWithSupabase === 'function') {
-      await syncOfficerReportsWithSupabase();
+      syncPromises.push(syncOfficerReportsWithSupabase());
     }
     if (typeof syncOfficerAuditLogsWithSupabase === 'function') {
-      await syncOfficerAuditLogsWithSupabase();
+      syncPromises.push(syncOfficerAuditLogsWithSupabase());
     }
     if (typeof syncOfficerQualificationsFromSupabase === 'function') {
-      await syncOfficerQualificationsFromSupabase();
+      syncPromises.push(syncOfficerQualificationsFromSupabase());
     }
 
-    // 6. Refresh active Admin Mode views and tables
+    // Safety timeout of 15 seconds to guarantee the loading state never hangs
+    const timeoutPromise = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error('Synchronisation timed out after 15 seconds. Please check network connection.')), 15000)
+    );
+
+    await Promise.race([
+      Promise.allSettled(syncPromises),
+      timeoutPromise
+    ]);
+
+    // 4. Refresh active Admin Mode views and tables
     if (typeof renderAdminDataTable === 'function') renderAdminDataTable();
     if (typeof renderAdminSummaryReport === 'function') renderAdminSummaryReport();
     if (typeof renderAdminDashboard === 'function' && activeSession === 'admin') renderAdminDashboard();
@@ -3441,7 +3431,7 @@ async function handleAdminManualSyncSupabase() {
     showToast('Successfully synchronised with Supabase! All Admin records are up to date.', 'success');
   } catch (err) {
     console.error('Manual synchronisation with Supabase failed:', err);
-    showToast(`Synchronisation failed: ${err.message || 'Database connection error'}`, 'error');
+    showToast(`Synchronisation failed: ${err?.message || err || 'Database connection error'}`, 'error');
   } finally {
     if (syncBtn) {
       syncBtn.disabled = false;
@@ -4951,11 +4941,15 @@ function escapeHtml(str) {
 // --- 21. CUSTOM IN-APP CONFIRMATION MODAL (Replaces browser confirm) ---
 function showCustomConfirm(options) {
   return new Promise((resolve) => {
-    const modal = document.getElementById('mvdCustomConfirmModal');
+    let modal = document.getElementById('mvdCustomConfirmModal');
     if (!modal) {
       const msg = typeof options === 'string' ? options : (options?.message || '');
       resolve(window.confirm(msg));
       return;
+    }
+
+    if (modal.parentElement !== document.body) {
+      document.body.appendChild(modal);
     }
 
     const opts = typeof options === 'string' ? { message: options } : (options || {});
@@ -5001,15 +4995,27 @@ function showCustomConfirm(options) {
       cleanup(false);
     }
 
+    function onBackdropClick(e) {
+      if (e.target === modal) cleanup(false);
+    }
+
+    function onEscapeKey(e) {
+      if (e.key === 'Escape') cleanup(false);
+    }
+
     function cleanup(result) {
       modal.style.display = 'none';
       if (okBtn) okBtn.removeEventListener('click', onOk);
       if (cancelBtn) cancelBtn.removeEventListener('click', onCancel);
+      modal.removeEventListener('click', onBackdropClick);
+      window.removeEventListener('keydown', onEscapeKey);
       resolve(result);
     }
 
     if (okBtn) okBtn.addEventListener('click', onOk, { once: true });
     if (cancelBtn) cancelBtn.addEventListener('click', onCancel, { once: true });
+    modal.addEventListener('click', onBackdropClick);
+    window.addEventListener('keydown', onEscapeKey);
   });
 }
 window.showCustomConfirm = showCustomConfirm;
@@ -5072,6 +5078,9 @@ async function saveOfficeLocksToSupabase(locks) {
   let success = false;
   let lastError = null;
 
+  const activeEntries = Object.entries(locks || {}).filter(([code, email]) => !!email && code !== 'DTC');
+  const activeKeys = activeEntries.map(([code]) => code);
+
   if (client) {
     try {
       const { data, error } = await client
@@ -5084,15 +5093,22 @@ async function saveOfficeLocksToSupabase(locks) {
         success = true;
       }
 
-      // Also mirror to dedicated mvd_office_locks table
+      // Also mirror to dedicated mvd_office_locks table:
       try {
-        const lockEntries = Object.entries(locks || {}).map(([code, email]) => ({
-          office_code: code,
-          locked_email: email,
-          updated_at: new Date().toISOString()
-        }));
-        if (lockEntries.length > 0) {
+        if (activeKeys.length > 0) {
+          // Remove from mvd_office_locks any rows that are no longer in activeKeys
+          const inFilter = `("${activeKeys.join('","')}")`;
+          await executeSupabaseRest(`mvd_office_locks?office_code=not.in.${encodeURIComponent(inFilter)}`, 'DELETE').catch(() => {});
+
+          const lockEntries = activeEntries.map(([code, email]) => ({
+            office_code: code,
+            locked_email: email,
+            updated_at: new Date().toISOString()
+          }));
           await client.from('mvd_office_locks').upsert(lockEntries, { onConflict: 'office_code' });
+        } else {
+          // If locks is empty, clear all rows from mvd_office_locks
+          await client.from('mvd_office_locks').delete().neq('office_code', '__NONE__');
         }
       } catch (e3) {
         console.warn('Mirror to mvd_office_locks warning:', e3);
@@ -5109,13 +5125,17 @@ async function saveOfficeLocksToSupabase(locks) {
       success = true;
       lastError = null;
 
-      const lockEntries = Object.entries(locks || {}).map(([code, email]) => ({
-        office_code: code,
-        locked_email: email,
-        updated_at: new Date().toISOString()
-      }));
-      if (lockEntries.length > 0) {
+      if (activeKeys.length > 0) {
+        const inFilter = `("${activeKeys.join('","')}")`;
+        await executeSupabaseRest(`mvd_office_locks?office_code=not.in.${encodeURIComponent(inFilter)}`, 'DELETE').catch(() => {});
+        const lockEntries = activeEntries.map(([code, email]) => ({
+          office_code: code,
+          locked_email: email,
+          updated_at: new Date().toISOString()
+        }));
         await executeSupabaseRest('mvd_office_locks', 'POST', lockEntries);
+      } else {
+        await executeSupabaseRest('mvd_office_locks?office_code=neq.__NONE__', 'DELETE');
       }
     } catch (restErr) {
       lastError = restErr;
@@ -5145,16 +5165,20 @@ async function syncOfficeLocksFromSupabase() {
         remoteLocks = (data.menu_visibility && typeof data.menu_visibility === 'object') ? data.menu_visibility : {};
       }
 
-      // Also sync from dedicated mvd_office_locks table
+      // Also sync from dedicated mvd_office_locks table (authoritative active locks)
       try {
         const { data: dbLocks, error: dbErr } = await client.from('mvd_office_locks').select('*');
         if (!dbErr && Array.isArray(dbLocks)) {
-          if (!remoteLocks) remoteLocks = {};
+          const tableLocks = {};
           dbLocks.forEach(row => {
             if (row.office_code && row.locked_email) {
-              remoteLocks[row.office_code] = row.locked_email;
+              const code = row.office_code.trim();
+              tableLocks[code] = row.locked_email.trim();
+              const canon = getCanonicalOfficeCode(code);
+              if (canon && canon !== code) tableLocks[canon] = row.locked_email.trim();
             }
           });
+          remoteLocks = tableLocks;
         }
       } catch (e2) {
         console.warn('mvd_office_locks sync fallback:', e2);
@@ -5167,18 +5191,23 @@ async function syncOfficeLocksFromSupabase() {
   // Direct REST fallback if client was unavailable or failed
   if (!remoteLocks) {
     try {
-      const settingsData = await executeSupabaseRest('mvd_app_settings?id=eq.office_locks&select=*');
-      if (Array.isArray(settingsData) && settingsData.length > 0 && settingsData[0].menu_visibility) {
-        remoteLocks = typeof settingsData[0].menu_visibility === 'object' ? settingsData[0].menu_visibility : {};
-      }
-      const dbLocks = await executeSupabaseRest('mvd_office_locks?select=*');
+      const dbLocks = await executeSupabaseRest('mvd_office_locks?select=*').catch(() => null);
       if (Array.isArray(dbLocks)) {
-        if (!remoteLocks) remoteLocks = {};
+        const tableLocks = {};
         dbLocks.forEach(row => {
           if (row.office_code && row.locked_email) {
-            remoteLocks[row.office_code] = row.locked_email;
+            const code = row.office_code.trim();
+            tableLocks[code] = row.locked_email.trim();
+            const canon = getCanonicalOfficeCode(code);
+            if (canon && canon !== code) tableLocks[canon] = row.locked_email.trim();
           }
         });
+        remoteLocks = tableLocks;
+      } else {
+        const settingsData = await executeSupabaseRest('mvd_app_settings?id=eq.office_locks&select=*').catch(() => null);
+        if (Array.isArray(settingsData) && settingsData.length > 0 && settingsData[0].menu_visibility) {
+          remoteLocks = typeof settingsData[0].menu_visibility === 'object' ? settingsData[0].menu_visibility : {};
+        }
       }
     } catch (restErr) {
       console.warn('REST fallback sync error:', restErr);
@@ -5367,6 +5396,7 @@ function renderAdminOfficeLocksTable() {
   tbody.innerHTML = filtered.map((off, idx) => {
     const authEmail = getOfficeLockEmail(off.code, locks);
     const isLocked = !!authEmail;
+    const safeCodeParam = String(off.code || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
 
     return `
       <tr>
@@ -5382,11 +5412,11 @@ function renderAdminOfficeLocksTable() {
         </td>
         <td style="text-align: center;">
           <div style="display: flex; gap: 6px; justify-content: center; align-items: center;">
-            <button type="button" class="btn btn-primary btn-sm" onclick="openEditOfficeLockModal('${off.code}')" style="padding: 4px 10px; font-size: 0.78rem;" title="Edit / Change Authorised Gmail ID">
+            <button type="button" class="btn btn-primary btn-sm" onclick="openEditOfficeLockModal('${safeCodeParam}')" style="padding: 4px 10px; font-size: 0.78rem;" title="Edit / Change Authorised Gmail ID">
               <i class="fa-solid fa-user-pen"></i> ${isLocked ? 'Edit' : 'Assign'}
             </button>
             ${isLocked ? `
-              <button type="button" class="btn btn-outline btn-danger btn-sm" onclick="clearOfficeLock('${off.code}')" style="padding: 4px 8px; font-size: 0.78rem;" title="Clear lock to reopen initial entry">
+              <button type="button" class="btn btn-outline btn-danger btn-sm" onclick="clearOfficeLock('${safeCodeParam}')" style="padding: 4px 8px; font-size: 0.78rem;" title="Clear lock to reopen initial entry">
                 <i class="fa-solid fa-unlock"></i>
               </button>
             ` : ''}
@@ -5415,6 +5445,9 @@ window.resetAdminOfficeLocksFilters = resetAdminOfficeLocksFilters;
 function openEditOfficeLockModal(code) {
   const modal = document.getElementById('adminEditOfficeLockModal');
   if (!modal) return;
+  if (modal.parentElement !== document.body) {
+    document.body.appendChild(modal);
+  }
 
   const officeMaster = getOfficeMasterList();
   const off = officeMaster.find(o => o.code === code) || { code, name: code };
@@ -5512,32 +5545,41 @@ async function clearOfficeLock(code) {
 
   // Find all possible candidate keys/codes for this office to avoid any code variation issues
   const candidateCodes = new Set();
-  if (canonical) {
-    candidateCodes.add(canonical);
-    candidateCodes.add(canonical.toUpperCase());
-    candidateCodes.add(canonical.toLowerCase());
+  const candidateNames = new Set();
+
+  function addCodeVariations(c) {
+    if (!c) return;
+    const str = String(c).trim();
+    if (!str) return;
+    candidateCodes.add(str);
+    candidateCodes.add(str.toUpperCase());
+    candidateCodes.add(str.toLowerCase());
+    const m = str.match(/^KL[ -]?(\d{1,2})$/i);
+    if (m) {
+      const num = m[1].padStart(2, '0');
+      candidateCodes.add(`KL${num}`);
+      candidateCodes.add(`KL-${num}`);
+      candidateCodes.add(`KL ${num}`);
+    }
   }
-  if (cleanCode) {
-    candidateCodes.add(cleanCode);
-    candidateCodes.add(cleanCode.toUpperCase());
-    candidateCodes.add(cleanCode.toLowerCase());
-  }
-  if (code) {
-    candidateCodes.add(code);
-    candidateCodes.add(code.toUpperCase());
-  }
+
+  if (canonical) addCodeVariations(canonical);
+  if (cleanCode && cleanCode.length <= 15) addCodeVariations(cleanCode);
 
   const masterList = getOfficeMasterList();
   const matchedMaster = masterList.filter(o => 
     o.code === canonical || 
-    o.code.toUpperCase() === cleanCode.toUpperCase() ||
+    (o.code && cleanCode && o.code.toUpperCase() === cleanCode.toUpperCase()) ||
     o.displayName === cleanCode ||
-    o.name === cleanCode
+    o.name === cleanCode ||
+    (canonical && o.code && o.code.toUpperCase() === canonical.toUpperCase())
   );
   matchedMaster.forEach(m => {
-    if (m.code) candidateCodes.add(m.code);
-    if (m.name) candidateCodes.add(m.name);
+    if (m.code) addCodeVariations(m.code);
+    if (m.name) candidateNames.add(m.name);
+    if (m.displayName) candidateNames.add(m.displayName);
   });
+  if (cleanCode) candidateNames.add(cleanCode);
 
   const ok = await showCustomConfirm({
     title: 'Clear Office Lock',
@@ -5550,7 +5592,8 @@ async function clearOfficeLock(code) {
   showToast(`Clearing lock for ${cleanCode} in Supabase...`, 'info');
 
   const client = getSupabaseClient();
-  const candidateArray = Array.from(candidateCodes);
+  const candidateCodeArray = Array.from(candidateCodes);
+  const allIdentifiers = Array.from(new Set([...candidateCodes, ...candidateNames]));
 
   // 1. Delete from dedicated mvd_office_locks table in Supabase
   let dbDeleteSuccess = false;
@@ -5561,7 +5604,7 @@ async function clearOfficeLock(code) {
       const { data, error } = await client
         .from('mvd_office_locks')
         .delete()
-        .in('office_code', candidateArray);
+        .in('office_code', candidateCodeArray);
 
       if (error) {
         dbDeleteError = error;
@@ -5576,8 +5619,8 @@ async function clearOfficeLock(code) {
   // Fallback to direct REST API if client failed or was unavailable
   if (!dbDeleteSuccess) {
     try {
-      const inQuery = encodeURIComponent(`in.(${candidateArray.map(c => `"${c.replace(/"/g, '')}"`).join(',')})`);
-      await executeSupabaseRest(`mvd_office_locks?office_code=${inQuery}`, 'DELETE');
+      const inQuery = encodeURIComponent(`("${candidateCodeArray.map(c => c.replace(/"/g, '')).join('","')}")`);
+      await executeSupabaseRest(`mvd_office_locks?office_code=in.${inQuery}`, 'DELETE');
       dbDeleteSuccess = true;
       dbDeleteError = null;
     } catch (restErr) {
@@ -5591,27 +5634,52 @@ async function clearOfficeLock(code) {
     return;
   }
 
-  // 2. Update mvd_app_settings.menu_visibility in Supabase
+  // 2. Fetch live mvd_app_settings.menu_visibility from Supabase, remove keys, and update
   let settingsUpdateSuccess = false;
   let settingsUpdateError = null;
+  let liveLocks = {};
 
-  const locks = JSON.parse(localStorage.getItem('mvd_ot_office_locks') || '{}');
-  candidateArray.forEach(c => {
-    delete locks[c];
-  });
-  delete locks['DTC'];
+  if (client) {
+    try {
+      const { data: setRow, error: setFetchErr } = await client
+        .from('mvd_app_settings')
+        .select('menu_visibility')
+        .eq('id', 'office_locks')
+        .maybeSingle();
 
-  Object.keys(locks).forEach(k => {
+      if (!setFetchErr && setRow && setRow.menu_visibility) {
+        liveLocks = typeof setRow.menu_visibility === 'object' ? setRow.menu_visibility : JSON.parse(setRow.menu_visibility);
+      }
+    } catch (_) {}
+  }
+
+  if (!liveLocks || Object.keys(liveLocks).length === 0) {
+    try {
+      const restRows = await executeSupabaseRest('mvd_app_settings?id=eq.office_locks&select=menu_visibility');
+      if (Array.isArray(restRows) && restRows[0]?.menu_visibility) {
+        liveLocks = typeof restRows[0].menu_visibility === 'object' ? restRows[0].menu_visibility : JSON.parse(restRows[0].menu_visibility);
+      }
+    } catch (_) {}
+  }
+
+  if (!liveLocks || Object.keys(liveLocks).length === 0) {
+    liveLocks = JSON.parse(localStorage.getItem('mvd_ot_office_locks') || '{}');
+  }
+
+  // Delete all candidate keys from liveLocks
+  allIdentifiers.forEach(c => delete liveLocks[c]);
+  delete liveLocks['DTC'];
+  Object.keys(liveLocks).forEach(k => {
     const kCanonical = getCanonicalOfficeCode(k);
-    if ((canonical && kCanonical === canonical) || candidateCodes.has(k)) {
-      delete locks[k];
+    if ((canonical && kCanonical === canonical) || candidateCodes.has(k) || candidateNames.has(k)) {
+      delete liveLocks[k];
     }
   });
 
   const payload = {
     id: 'office_locks',
     public_visible: true,
-    menu_visibility: locks,
+    menu_visibility: liveLocks,
     updated_at: new Date().toISOString()
   };
 
@@ -5648,25 +5716,47 @@ async function clearOfficeLock(code) {
     return;
   }
 
-  // 3. ONLY after backend persistence succeeds: Update local stores and UI
-  localStorage.setItem('mvd_ot_office_locks', JSON.stringify(locks));
+  // 3. Clear owner/submitting email in mvd_it_equipment in Supabase
+  const clearEquipFields = {
+    submitted_by_email: '',
+    created_officer_email: '',
+    updated_officer_email: ''
+  };
+
+  try {
+    if (client) {
+      for (const nameOrCode of allIdentifiers) {
+        try {
+          await client.from('mvd_it_equipment').update(clearEquipFields).eq('office_name', nameOrCode);
+        } catch (_) {}
+      }
+    }
+    if (canonical) {
+      await executeSupabaseRest(`mvd_it_equipment?office_name=ilike.*${encodeURIComponent(canonical)}*`, 'PATCH', clearEquipFields);
+    }
+  } catch (equipErr) {
+    console.warn("Notice updating mvd_it_equipment owner fields in Supabase:", equipErr);
+  }
+
+  // 4. Update local stores and memory
+  localStorage.setItem('mvd_ot_office_locks', JSON.stringify(liveLocks));
 
   if (typeof otOfficeLocks !== 'undefined' && otOfficeLocks) {
-    candidateArray.forEach(c => delete otOfficeLocks[c]);
+    allIdentifiers.forEach(c => delete otOfficeLocks[c]);
     delete otOfficeLocks['DTC'];
     Object.keys(otOfficeLocks).forEach(k => {
       const kCanonical = getCanonicalOfficeCode(k);
-      if ((canonical && kCanonical === canonical) || candidateCodes.has(k)) {
+      if ((canonical && kCanonical === canonical) || candidateCodes.has(k) || candidateNames.has(k)) {
         delete otOfficeLocks[k];
       }
     });
   }
   if (window.otOfficeLocks) {
-    candidateArray.forEach(c => delete window.otOfficeLocks[c]);
+    allIdentifiers.forEach(c => delete window.otOfficeLocks[c]);
     delete window.otOfficeLocks['DTC'];
     Object.keys(window.otOfficeLocks).forEach(k => {
       const kCanonical = getCanonicalOfficeCode(k);
-      if ((canonical && kCanonical === canonical) || candidateCodes.has(k)) {
+      if ((canonical && kCanonical === canonical) || candidateCodes.has(k) || candidateNames.has(k)) {
         delete window.otOfficeLocks[k];
       }
     });
@@ -5682,7 +5772,7 @@ async function clearOfficeLock(code) {
     let invChanged = false;
     for (const [key, item] of Object.entries(invStore)) {
       const kCanonical = getCanonicalOfficeCode(key);
-      if ((canonical && kCanonical === canonical) || candidateCodes.has(key)) {
+      if ((canonical && kCanonical === canonical) || candidateCodes.has(key) || candidateNames.has(key)) {
         if (item) {
           item.createdOfficerEmail = '';
           item.submittedByEmail = '';
@@ -5700,13 +5790,31 @@ async function clearOfficeLock(code) {
     }
   } catch (e) {}
 
+  // 5. Broadcast to other open windows/tabs
+  try {
+    const bc = new BroadcastChannel('mvd_office_status_channel');
+    bc.postMessage({ type: 'LOCK_CLEARED', officeCode: cleanCode, canonical: canonical });
+    bc.close();
+  } catch (_) {}
+
+  // 6. Refresh UI
   renderAdminOfficeLocksTable();
   const currentSelectedOffice = document.getElementById('otMainOfficeSelect')?.value;
   if (currentSelectedOffice && typeof checkOfficeAccessAndLock === 'function') {
     checkOfficeAccessAndLock(currentSelectedOffice);
   }
+  const itSelectedOffice = document.getElementById('officeSelect')?.value;
+  if (itSelectedOffice && typeof handleOfficeSelectChange === 'function') {
+    const itCanon = getCanonicalOfficeCode(itSelectedOffice);
+    if (itSelectedOffice === code || itCanon === canonical || candidateCodes.has(itSelectedOffice)) {
+      handleOfficeSelectChange();
+    }
+  }
+  if (typeof updateViewEnteredDataButtonVisibility === 'function') {
+    updateViewEnteredDataButtonVisibility();
+  }
 
-  showToast(`Authorised Office lock cleared for ${code}. Status reverted to Open.`, 'success');
+  showToast(`Authorised Office lock cleared for ${cleanCode}. Status reverted to Open.`, 'success');
 }
 window.clearOfficeLock = clearOfficeLock;
 
@@ -5735,7 +5843,7 @@ async function clearAllOfficeLocks() {
       const { data, error } = await client
         .from('mvd_office_locks')
         .delete()
-        .not('office_code', 'is', null);
+        .neq('office_code', '__NONE__');
 
       if (error) {
         dbDeleteError = error;
@@ -5750,7 +5858,7 @@ async function clearAllOfficeLocks() {
   // Fallback to direct REST API if client failed or was unavailable
   if (!dbDeleteSuccess) {
     try {
-      await executeSupabaseRest('mvd_office_locks?office_code=not.is.null', 'DELETE');
+      await executeSupabaseRest('mvd_office_locks?office_code=neq.__NONE__', 'DELETE');
       dbDeleteSuccess = true;
       dbDeleteError = null;
     } catch (restErr) {
@@ -5808,7 +5916,22 @@ async function clearAllOfficeLocks() {
     return;
   }
 
-  // 3. ONLY after backend persistence succeeds: Clear local stores and UI
+  // 3. Clear owner/submitting emails in mvd_it_equipment across ALL records in Supabase
+  try {
+    const clearEquipFields = {
+      submitted_by_email: '',
+      created_officer_email: '',
+      updated_officer_email: ''
+    };
+    if (client) {
+      await client.from('mvd_it_equipment').update(clearEquipFields).neq('id', '__NONE__');
+    }
+    await executeSupabaseRest('mvd_it_equipment?id=neq.__NONE__', 'PATCH', clearEquipFields);
+  } catch (equipErr) {
+    console.warn("Notice clearing all mvd_it_equipment owner fields in Supabase:", equipErr);
+  }
+
+  // 4. ONLY after backend persistence succeeds: Clear local stores and UI
   const emptyLocks = {};
   localStorage.setItem('mvd_ot_office_locks', JSON.stringify(emptyLocks));
 
@@ -5822,7 +5945,7 @@ async function clearAllOfficeLocks() {
     window.removeAllOfficeLocks();
   }
 
-  // Clear owner fields in IT inventory store if any
+  // Clear owner fields in IT inventory store
   try {
     const invStore = JSON.parse(localStorage.getItem('mvd_it_inventory_store') || '{}');
     for (const item of Object.values(invStore)) {
@@ -5839,11 +5962,26 @@ async function clearAllOfficeLocks() {
     }
   } catch (e) {}
 
+  // 5. Broadcast to other open windows/tabs
+  try {
+    const bc = new BroadcastChannel('mvd_office_status_channel');
+    bc.postMessage({ type: 'ALL_LOCKS_CLEARED' });
+    bc.close();
+  } catch (_) {}
+
+  // 6. Refresh UI
   renderAdminOfficeLocksTable();
 
   const currentSelectedOffice = document.getElementById('otMainOfficeSelect')?.value;
   if (currentSelectedOffice && typeof checkOfficeAccessAndLock === 'function') {
     checkOfficeAccessAndLock(currentSelectedOffice);
+  }
+  const itSelectedOffice = document.getElementById('officeSelect')?.value;
+  if (itSelectedOffice && typeof handleOfficeSelectChange === 'function') {
+    handleOfficeSelectChange();
+  }
+  if (typeof updateViewEnteredDataButtonVisibility === 'function') {
+    updateViewEnteredDataButtonVisibility();
   }
 
   showToast('All office locks have been cleared successfully. All offices are now Open.', 'success');
