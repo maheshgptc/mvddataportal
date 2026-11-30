@@ -3345,6 +3345,112 @@ function logoutAdmin() {
   showToast('Admin logged out successfully.', 'info');
 }
 
+async function handleAdminManualSyncSupabase() {
+  const syncBtn = document.getElementById('btnAdminSyncSupabase');
+  const origHtml = syncBtn ? syncBtn.innerHTML : '<i class="fa-solid fa-arrows-rotate"></i> Synchronise with Supabase';
+
+  if (syncBtn) {
+    syncBtn.disabled = true;
+    syncBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Synchronising...';
+  }
+
+  showToast('Initiating manual push and synchronisation with Supabase...', 'info');
+
+  try {
+    // 1. Push any local changes to App Settings and Menu Modules
+    if (typeof saveSettingsToSupabase === 'function') {
+      try {
+        const isPub = (typeof appSettings !== 'undefined' && appSettings && appSettings.publicVisible !== undefined) ? appSettings.publicVisible : true;
+        await saveSettingsToSupabase(isPub);
+      } catch (errSet) {
+        console.warn('Manual sync: App settings push notice:', errSet);
+      }
+    }
+
+    // 2. Push and synchronise Authorised Office Locks
+    try {
+      const locks = JSON.parse(localStorage.getItem('mvd_ot_office_locks') || '{}');
+      if (typeof saveOfficeLocksToSupabase === 'function') {
+        await saveOfficeLocksToSupabase(locks);
+      }
+      if (typeof syncOfficeLocksFromSupabase === 'function') {
+        await syncOfficeLocksFromSupabase();
+      }
+    } catch (errLocks) {
+      console.warn('Manual sync: Office locks push notice:', errLocks);
+    }
+
+    // 3. Push any local IT Equipment records to Supabase
+    try {
+      const invStore = JSON.parse(localStorage.getItem('mvd_it_inventory_store') || '{}');
+      const invEntries = Object.entries(invStore);
+      if (invEntries.length > 0 && typeof saveRecordToSupabase === 'function') {
+        for (const [offName, rec] of invEntries) {
+          if (rec) {
+            if (!rec.officeName) rec.officeName = offName;
+            await saveRecordToSupabase(rec);
+          }
+        }
+      }
+    } catch (errInv) {
+      console.warn('Manual sync: Equipment push notice:', errInv);
+    }
+
+    // 4. Push any local Officer Qualifications & Profiles to Supabase
+    try {
+      const profStore = JSON.parse(localStorage.getItem('mvd_ot_profiles_store') || '[]');
+      if (Array.isArray(profStore) && profStore.length > 0 && typeof saveOfficerQualificationToSupabase === 'function') {
+        for (const prof of profStore) {
+          if (prof && prof.pen) {
+            await saveOfficerQualificationToSupabase(prof);
+          }
+        }
+      }
+    } catch (errProf) {
+      console.warn('Manual sync: Officer profiles push notice:', errProf);
+    }
+
+    // 5. Pull latest data from Supabase backend to ensure complete bidirectional sync
+    if (typeof syncWithSupabaseBackend === 'function') {
+      await syncWithSupabaseBackend();
+    }
+    if (typeof syncOfficerProfilesWithSupabase === 'function') {
+      await syncOfficerProfilesWithSupabase();
+    }
+    if (typeof syncOfficerReportsWithSupabase === 'function') {
+      await syncOfficerReportsWithSupabase();
+    }
+    if (typeof syncOfficerAuditLogsWithSupabase === 'function') {
+      await syncOfficerAuditLogsWithSupabase();
+    }
+    if (typeof syncOfficerQualificationsFromSupabase === 'function') {
+      await syncOfficerQualificationsFromSupabase();
+    }
+
+    // 6. Refresh active Admin Mode views and tables
+    if (typeof renderAdminDataTable === 'function') renderAdminDataTable();
+    if (typeof renderAdminSummaryReport === 'function') renderAdminSummaryReport();
+    if (typeof renderAdminDashboard === 'function' && activeSession === 'admin') renderAdminDashboard();
+    if (typeof renderAdminOfficeLocksTable === 'function') renderAdminOfficeLocksTable();
+    if (typeof renderAdminOfficersDirectory === 'function') renderAdminOfficersDirectory();
+    if (typeof renderOfficerAdminDashboard === 'function') renderOfficerAdminDashboard();
+    if (typeof renderMenuManagerUI === 'function') renderMenuManagerUI();
+    if (typeof renderPortalMenuBar === 'function') renderPortalMenuBar();
+    if (typeof updateViewEnteredDataButtonVisibility === 'function') updateViewEnteredDataButtonVisibility();
+
+    showToast('Successfully synchronised with Supabase! All Admin records are up to date.', 'success');
+  } catch (err) {
+    console.error('Manual synchronisation with Supabase failed:', err);
+    showToast(`Synchronisation failed: ${err.message || 'Database connection error'}`, 'error');
+  } finally {
+    if (syncBtn) {
+      syncBtn.disabled = false;
+      syncBtn.innerHTML = origHtml;
+    }
+  }
+}
+window.handleAdminManualSyncSupabase = handleAdminManualSyncSupabase;
+
 function switchSession(sessionType) {
   activeSession = sessionType;
   const publicContainer = document.getElementById('publicContainer');

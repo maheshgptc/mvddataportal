@@ -1460,7 +1460,10 @@
                 <p style="font-size: 0.85rem; color: #93c5fd;">Manage state inventory, view analytics dashboard, monitor officer training qualifications, configure future menu modules, and manage portal parameters.</p>
               </div>
 
-              <div style="display: flex; align-items: center; gap: 16px;">
+              <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                <button type="button" id="btnAdminSyncSupabase" class="btn btn-success" onclick="handleAdminManualSyncSupabase()" style="font-weight: 600; display: inline-flex; align-items: center; gap: 8px;" title="Manually push and synchronize changes with Supabase database">
+                  <i class="fa-solid fa-arrows-rotate"></i> Synchronise with Supabase
+                </button>
                 <button class="btn btn-danger" onclick="logoutAdmin()">
                   <i class="fa-solid fa-right-from-bracket"></i> Exit Admin Mode
                 </button>
