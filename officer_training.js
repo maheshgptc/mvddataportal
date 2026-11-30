@@ -4920,6 +4920,7 @@ function getSupabaseClient() {
   }
   return null;
 }
+window.getSupabaseClient = getSupabaseClient;
 
 let otRealtimeSubscribed = false;
 function subscribeToRealtimeOfficerProfiles() {
@@ -5048,9 +5049,25 @@ function subscribeToRealtimeOfficerProfiles() {
           const officeCode = (newRec?.office_code || oldRec?.office_code || '').trim().toUpperCase();
           const canonical = getCanonicalOfficeCode(officeCode) || officeCode;
 
-          if (eventType === 'DELETE' && canonical) {
-            delete otOfficeLocks[canonical];
-            if (window.otOfficeLocks) delete window.otOfficeLocks[canonical];
+          if (eventType === 'DELETE') {
+            if (canonical) delete otOfficeLocks[canonical];
+            if (officeCode) delete otOfficeLocks[officeCode];
+            if (oldRec?.office_code) {
+              const oldCode = String(oldRec.office_code).trim().toUpperCase();
+              delete otOfficeLocks[oldCode];
+              const oldCanon = getCanonicalOfficeCode(oldCode);
+              if (oldCanon) delete otOfficeLocks[oldCanon];
+            }
+            if (window.otOfficeLocks) {
+              if (canonical) delete window.otOfficeLocks[canonical];
+              if (officeCode) delete window.otOfficeLocks[officeCode];
+              if (oldRec?.office_code) {
+                const oldCode = String(oldRec.office_code).trim().toUpperCase();
+                delete window.otOfficeLocks[oldCode];
+                const oldCanon = getCanonicalOfficeCode(oldCode);
+                if (oldCanon) delete window.otOfficeLocks[oldCanon];
+              }
+            }
           } else if (newRec && newRec.office_code && newRec.locked_email) {
             otOfficeLocks[canonical] = newRec.locked_email.trim();
             if (window.otOfficeLocks) window.otOfficeLocks[canonical] = newRec.locked_email.trim();

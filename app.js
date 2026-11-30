@@ -4910,74 +4910,176 @@ window.showCustomConfirm = showCustomConfirm;
 
 // --- 22. AUTHORISED DATA ENTRY USERS ACCESS MANAGEMENT FOR ADMIN PORTAL ---
 
-async function saveOfficeLocksToSupabase(locks) {
-  const client = (typeof getSupabaseClient === 'function' ? getSupabaseClient() : null) || window.supabaseClient || supabaseClient;
-  if (!client) return { success: false, error: new Error('Client unavailable') };
-  try {
-    const payload = {
-      id: 'office_locks',
-      public_visible: true,
-      menu_visibility: locks,
-      updated_at: new Date().toISOString()
-    };
-    const { data, error } = await client
-      .from('mvd_app_settings')
-      .upsert(payload, { onConflict: 'id' });
-
-    // Also mirror to dedicated mvd_office_locks table
+function getSupabaseClient() {
+  if (window.supabaseClient) return window.supabaseClient;
+  if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+    window.supabaseClient = supabaseClient;
+    return supabaseClient;
+  }
+  if (window.supabase && typeof window.supabase.createClient === 'function') {
     try {
+      window.supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      return window.supabaseClient;
+    } catch (e) {
+      console.warn("Could not instantiate Supabase client:", e);
+    }
+  }
+  return null;
+}
+window.getSupabaseClient = getSupabaseClient;
+
+async function executeSupabaseRest(endpoint, method = 'GET', body = null) {
+  const url = `${SUPABASE_URL}/rest/v1/${endpoint}`;
+  const options = {
+    method: method,
+    headers: {
+      'apikey': SUPABASE_ANON_KEY,
+      'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+      'Content-Type': 'application/json',
+      'Prefer': 'return=representation'
+    }
+  };
+  if (body !== null && body !== undefined) {
+    options.body = typeof body === 'string' ? body : JSON.stringify(body);
+  }
+  const response = await fetch(url, options);
+  if (!response.ok) {
+    const errorText = await response.text();
+    let parsed;
+    try { parsed = JSON.parse(errorText); } catch (_) { parsed = { message: errorText }; }
+    throw new Error(parsed.message || parsed.hint || parsed.details || `HTTP error ${response.status}`);
+  }
+  if (response.status === 204) return null;
+  return await response.json().catch(() => null);
+}
+window.executeSupabaseRest = executeSupabaseRest;
+
+async function saveOfficeLocksToSupabase(locks) {
+  const client = getSupabaseClient();
+  const payload = {
+    id: 'office_locks',
+    public_visible: true,
+    menu_visibility: locks || {},
+    updated_at: new Date().toISOString()
+  };
+
+  let success = false;
+  let lastError = null;
+
+  if (client) {
+    try {
+      const { data, error } = await client
+        .from('mvd_app_settings')
+        .upsert(payload, { onConflict: 'id' });
+
+      if (error) {
+        lastError = error;
+      } else {
+        success = true;
+      }
+
+      // Also mirror to dedicated mvd_office_locks table
+      try {
+        const lockEntries = Object.entries(locks || {}).map(([code, email]) => ({
+          office_code: code,
+          locked_email: email,
+          updated_at: new Date().toISOString()
+        }));
+        if (lockEntries.length > 0) {
+          await client.from('mvd_office_locks').upsert(lockEntries, { onConflict: 'office_code' });
+        }
+      } catch (e3) {
+        console.warn('Mirror to mvd_office_locks warning:', e3);
+      }
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  // Fallback to direct REST API if client failed or was unavailable
+  if (!success) {
+    try {
+      await executeSupabaseRest('mvd_app_settings?id=eq.office_locks', 'PATCH', payload);
+      success = true;
+      lastError = null;
+
       const lockEntries = Object.entries(locks || {}).map(([code, email]) => ({
         office_code: code,
         locked_email: email,
         updated_at: new Date().toISOString()
       }));
       if (lockEntries.length > 0) {
-        await client.from('mvd_office_locks').upsert(lockEntries, { onConflict: 'office_code' });
+        await executeSupabaseRest('mvd_office_locks', 'POST', lockEntries);
       }
-    } catch (e3) {
-      console.warn('Mirror to mvd_office_locks warning:', e3);
+    } catch (restErr) {
+      lastError = restErr;
     }
-
-    if (error) {
-      console.warn('Could not sync office locks to database:', error);
-      return { success: false, error };
-    }
-    return { success: true, data };
-  } catch (err) {
-    console.warn('Sync office locks error:', err);
-    return { success: false, error: err };
   }
+
+  if (!success) {
+    console.error('Could not sync office locks to database:', lastError);
+    return { success: false, error: lastError };
+  }
+  return { success: true };
 }
 window.saveOfficeLocksToSupabase = saveOfficeLocksToSupabase;
 
 async function syncOfficeLocksFromSupabase() {
-  const client = (typeof getSupabaseClient === 'function' ? getSupabaseClient() : null) || window.supabaseClient || supabaseClient;
-  if (!client) return;
-  try {
-    const { data, error } = await client
-      .from('mvd_app_settings')
-      .select('*')
-      .eq('id', 'office_locks')
-      .single();
-    let remoteLocks = {};
-    if (!error && data) {
-      remoteLocks = (data.menu_visibility && typeof data.menu_visibility === 'object') ? data.menu_visibility : {};
-    }
+  const client = getSupabaseClient();
+  let remoteLocks = null;
 
-    // Also sync from dedicated mvd_office_locks table
+  if (client) {
     try {
-      const { data: dbLocks, error: dbErr } = await client.from('mvd_office_locks').select('*');
-      if (!dbErr && Array.isArray(dbLocks)) {
+      const { data, error } = await client
+        .from('mvd_app_settings')
+        .select('*')
+        .eq('id', 'office_locks')
+        .single();
+      if (!error && data) {
+        remoteLocks = (data.menu_visibility && typeof data.menu_visibility === 'object') ? data.menu_visibility : {};
+      }
+
+      // Also sync from dedicated mvd_office_locks table
+      try {
+        const { data: dbLocks, error: dbErr } = await client.from('mvd_office_locks').select('*');
+        if (!dbErr && Array.isArray(dbLocks)) {
+          if (!remoteLocks) remoteLocks = {};
+          dbLocks.forEach(row => {
+            if (row.office_code && row.locked_email) {
+              remoteLocks[row.office_code] = row.locked_email;
+            }
+          });
+        }
+      } catch (e2) {
+        console.warn('mvd_office_locks sync fallback:', e2);
+      }
+    } catch (e) {
+      console.warn('Could not load remote office locks via client:', e);
+    }
+  }
+
+  // Direct REST fallback if client was unavailable or failed
+  if (!remoteLocks) {
+    try {
+      const settingsData = await executeSupabaseRest('mvd_app_settings?id=eq.office_locks&select=*');
+      if (Array.isArray(settingsData) && settingsData.length > 0 && settingsData[0].menu_visibility) {
+        remoteLocks = typeof settingsData[0].menu_visibility === 'object' ? settingsData[0].menu_visibility : {};
+      }
+      const dbLocks = await executeSupabaseRest('mvd_office_locks?select=*');
+      if (Array.isArray(dbLocks)) {
+        if (!remoteLocks) remoteLocks = {};
         dbLocks.forEach(row => {
           if (row.office_code && row.locked_email) {
             remoteLocks[row.office_code] = row.locked_email;
           }
         });
       }
-    } catch (e2) {
-      console.warn('mvd_office_locks sync fallback:', e2);
+    } catch (restErr) {
+      console.warn('REST fallback sync error:', restErr);
     }
+  }
 
+  if (remoteLocks !== null) {
     localStorage.setItem('mvd_ot_office_locks', JSON.stringify(remoteLocks));
 
     if (typeof otOfficeLocks !== 'undefined' && otOfficeLocks) {
@@ -4998,8 +5100,6 @@ async function syncOfficeLocksFromSupabase() {
     if (currentSelectedOffice && typeof checkOfficeAccessAndLock === 'function') {
       checkOfficeAccessAndLock(currentSelectedOffice);
     }
-  } catch (e) {
-    console.warn('Could not load remote office locks:', e);
   }
 }
 window.syncOfficeLocksFromSupabase = syncOfficeLocksFromSupabase;
@@ -5271,7 +5371,8 @@ async function handleSaveOfficeLock(e) {
     if (res && res.success) {
       showToast(`Authorised user for ${code} updated to "${email}" successfully!`, 'success');
     } else {
-      showToast(`Saved locally. Authorised user for ${code} set to "${email}".`, 'info');
+      console.error('Error saving office lock to database:', res?.error);
+      showToast(`Failed to update authorised user in database: ${res?.error?.message || 'Database error'}`, 'error');
     }
 
     const currentSelectedOffice = document.getElementById('otMainOfficeSelect')?.value;
@@ -5303,46 +5404,163 @@ async function clearOfficeLock(code) {
   const canonical = getCanonicalOfficeCode(code);
   const cleanCode = code.trim();
 
+  // Find all possible candidate keys/codes for this office to avoid any code variation issues
+  const candidateCodes = new Set();
+  if (canonical) {
+    candidateCodes.add(canonical);
+    candidateCodes.add(canonical.toUpperCase());
+    candidateCodes.add(canonical.toLowerCase());
+  }
+  if (cleanCode) {
+    candidateCodes.add(cleanCode);
+    candidateCodes.add(cleanCode.toUpperCase());
+    candidateCodes.add(cleanCode.toLowerCase());
+  }
+  if (code) {
+    candidateCodes.add(code);
+    candidateCodes.add(code.toUpperCase());
+  }
+
+  const masterList = getOfficeMasterList();
+  const matchedMaster = masterList.filter(o => 
+    o.code === canonical || 
+    o.code.toUpperCase() === cleanCode.toUpperCase() ||
+    o.displayName === cleanCode ||
+    o.name === cleanCode
+  );
+  matchedMaster.forEach(m => {
+    if (m.code) candidateCodes.add(m.code);
+    if (m.name) candidateCodes.add(m.name);
+  });
+
   const ok = await showCustomConfirm({
     title: 'Clear Office Lock',
-    message: `Are you sure you want to clear the authorized data entry account for office "${cleanCode}"?\n\nThis will reopen the office, allowing the next submitting account to become authorized.`,
+    message: `Are you sure you want to clear the authorized data entry account for office "${cleanCode}"?\n\nThis will reopen the office in the database, allowing the next submitting account to become authorized.`,
     confirmText: 'Clear Lock',
     isDanger: false
   });
   if (!ok) return;
 
+  showToast(`Clearing lock for ${cleanCode} in Supabase...`, 'info');
+
+  const client = getSupabaseClient();
+  const candidateArray = Array.from(candidateCodes);
+
+  // 1. Delete from dedicated mvd_office_locks table in Supabase
+  let dbDeleteSuccess = false;
+  let dbDeleteError = null;
+
+  if (client) {
+    try {
+      const { data, error } = await client
+        .from('mvd_office_locks')
+        .delete()
+        .in('office_code', candidateArray);
+
+      if (error) {
+        dbDeleteError = error;
+      } else {
+        dbDeleteSuccess = true;
+      }
+    } catch (e) {
+      dbDeleteError = e;
+    }
+  }
+
+  // Fallback to direct REST API if client failed or was unavailable
+  if (!dbDeleteSuccess) {
+    try {
+      const inQuery = encodeURIComponent(`in.(${candidateArray.map(c => `"${c.replace(/"/g, '')}"`).join(',')})`);
+      await executeSupabaseRest(`mvd_office_locks?office_code=${inQuery}`, 'DELETE');
+      dbDeleteSuccess = true;
+      dbDeleteError = null;
+    } catch (restErr) {
+      dbDeleteError = restErr;
+    }
+  }
+
+  if (!dbDeleteSuccess) {
+    console.error("Failed to delete office lock from Supabase mvd_office_locks:", dbDeleteError);
+    showToast(`Failed to clear office lock in Supabase: ${dbDeleteError?.message || dbDeleteError}`, 'error');
+    return;
+  }
+
+  // 2. Update mvd_app_settings.menu_visibility in Supabase
+  let settingsUpdateSuccess = false;
+  let settingsUpdateError = null;
+
   const locks = JSON.parse(localStorage.getItem('mvd_ot_office_locks') || '{}');
-  delete locks[canonical];
-  delete locks[cleanCode];
+  candidateArray.forEach(c => {
+    delete locks[c];
+  });
   delete locks['DTC'];
 
   Object.keys(locks).forEach(k => {
     const kCanonical = getCanonicalOfficeCode(k);
-    if ((canonical && kCanonical === canonical) || k.toUpperCase() === cleanCode.toUpperCase()) {
+    if ((canonical && kCanonical === canonical) || candidateCodes.has(k)) {
       delete locks[k];
     }
   });
 
+  const payload = {
+    id: 'office_locks',
+    public_visible: true,
+    menu_visibility: locks,
+    updated_at: new Date().toISOString()
+  };
+
+  if (client) {
+    try {
+      const { data, error } = await client
+        .from('mvd_app_settings')
+        .upsert(payload, { onConflict: 'id' });
+
+      if (error) {
+        settingsUpdateError = error;
+      } else {
+        settingsUpdateSuccess = true;
+      }
+    } catch (e) {
+      settingsUpdateError = e;
+    }
+  }
+
+  // Fallback to direct REST API
+  if (!settingsUpdateSuccess) {
+    try {
+      await executeSupabaseRest('mvd_app_settings?id=eq.office_locks', 'PATCH', payload);
+      settingsUpdateSuccess = true;
+      settingsUpdateError = null;
+    } catch (restErr) {
+      settingsUpdateError = restErr;
+    }
+  }
+
+  if (!settingsUpdateSuccess) {
+    console.error("Failed to update office locks in Supabase mvd_app_settings:", settingsUpdateError);
+    showToast(`Failed to update locks in Supabase: ${settingsUpdateError?.message || settingsUpdateError}`, 'error');
+    return;
+  }
+
+  // 3. ONLY after backend persistence succeeds: Update local stores and UI
   localStorage.setItem('mvd_ot_office_locks', JSON.stringify(locks));
 
   if (typeof otOfficeLocks !== 'undefined' && otOfficeLocks) {
-    delete otOfficeLocks[canonical];
-    delete otOfficeLocks[cleanCode];
+    candidateArray.forEach(c => delete otOfficeLocks[c]);
     delete otOfficeLocks['DTC'];
     Object.keys(otOfficeLocks).forEach(k => {
       const kCanonical = getCanonicalOfficeCode(k);
-      if ((canonical && kCanonical === canonical) || k.toUpperCase() === cleanCode.toUpperCase()) {
+      if ((canonical && kCanonical === canonical) || candidateCodes.has(k)) {
         delete otOfficeLocks[k];
       }
     });
   }
   if (window.otOfficeLocks) {
-    delete window.otOfficeLocks[canonical];
-    delete window.otOfficeLocks[cleanCode];
+    candidateArray.forEach(c => delete window.otOfficeLocks[c]);
     delete window.otOfficeLocks['DTC'];
     Object.keys(window.otOfficeLocks).forEach(k => {
       const kCanonical = getCanonicalOfficeCode(k);
-      if ((canonical && kCanonical === canonical) || k.toUpperCase() === cleanCode.toUpperCase()) {
+      if ((canonical && kCanonical === canonical) || candidateCodes.has(k)) {
         delete window.otOfficeLocks[k];
       }
     });
@@ -5358,7 +5576,7 @@ async function clearOfficeLock(code) {
     let invChanged = false;
     for (const [key, item] of Object.entries(invStore)) {
       const kCanonical = getCanonicalOfficeCode(key);
-      if ((canonical && kCanonical === canonical) || key.toUpperCase() === cleanCode.toUpperCase()) {
+      if ((canonical && kCanonical === canonical) || candidateCodes.has(key)) {
         if (item) {
           item.createdOfficerEmail = '';
           item.submittedByEmail = '';
@@ -5376,23 +5594,13 @@ async function clearOfficeLock(code) {
     }
   } catch (e) {}
 
-  await saveOfficeLocksToSupabase(locks);
-
-  // Clear from mvd_office_locks table
-  try {
-    const client = (typeof getSupabaseClient === 'function' ? getSupabaseClient() : null) || window.supabaseClient || supabaseClient;
-    if (client) {
-      await client.from('mvd_office_locks').delete().eq('office_code', canonical || cleanCode);
-    }
-  } catch (e) {}
-
   renderAdminOfficeLocksTable();
-  showToast(`Office lock cleared for ${code}. Status reverted to Open.`, 'success');
-
   const currentSelectedOffice = document.getElementById('otMainOfficeSelect')?.value;
   if (currentSelectedOffice && typeof checkOfficeAccessAndLock === 'function') {
     checkOfficeAccessAndLock(currentSelectedOffice);
   }
+
+  showToast(`Authorised Office lock cleared for ${code}. Status reverted to Open.`, 'success');
 }
 window.clearOfficeLock = clearOfficeLock;
 
@@ -5402,12 +5610,99 @@ async function clearAllOfficeLocks() {
 
   const ok = await showCustomConfirm({
     title: 'Clear All Office Locks',
-    message: `Are you sure you want to clear all office locks (${assignedCount} currently assigned)?\n\nAll 105 offices will be reset to "Open", allowing authorized data entry accounts to lock them upon initial entry.`,
+    message: `Are you sure you want to clear all office locks (${assignedCount} currently assigned)?\n\nAll 105 offices will be permanently reset to "Open" in the database, allowing authorized data entry accounts to lock them upon initial entry.`,
     confirmText: 'Clear All Locks',
     isDanger: true
   });
   if (!ok) return;
 
+  showToast('Clearing all office locks in Supabase...', 'info');
+
+  const client = getSupabaseClient();
+
+  // 1. Delete all rows from mvd_office_locks table in Supabase
+  let dbDeleteSuccess = false;
+  let dbDeleteError = null;
+
+  if (client) {
+    try {
+      const { data, error } = await client
+        .from('mvd_office_locks')
+        .delete()
+        .not('office_code', 'is', null);
+
+      if (error) {
+        dbDeleteError = error;
+      } else {
+        dbDeleteSuccess = true;
+      }
+    } catch (e) {
+      dbDeleteError = e;
+    }
+  }
+
+  // Fallback to direct REST API if client failed or was unavailable
+  if (!dbDeleteSuccess) {
+    try {
+      await executeSupabaseRest('mvd_office_locks?office_code=not.is.null', 'DELETE');
+      dbDeleteSuccess = true;
+      dbDeleteError = null;
+    } catch (restErr) {
+      dbDeleteError = restErr;
+    }
+  }
+
+  if (!dbDeleteSuccess) {
+    console.error("Failed to clear all office locks from Supabase mvd_office_locks:", dbDeleteError);
+    showToast(`Failed to clear office locks in Supabase: ${dbDeleteError?.message || dbDeleteError}`, 'error');
+    return;
+  }
+
+  // 2. Reset mvd_app_settings.menu_visibility to {} in Supabase
+  let settingsUpdateSuccess = false;
+  let settingsUpdateError = null;
+
+  const payload = {
+    id: 'office_locks',
+    public_visible: true,
+    menu_visibility: {},
+    updated_at: new Date().toISOString()
+  };
+
+  if (client) {
+    try {
+      const { data, error } = await client
+        .from('mvd_app_settings')
+        .upsert(payload, { onConflict: 'id' });
+
+      if (error) {
+        settingsUpdateError = error;
+      } else {
+        settingsUpdateSuccess = true;
+      }
+    } catch (e) {
+      settingsUpdateError = e;
+    }
+  }
+
+  // Fallback to direct REST API
+  if (!settingsUpdateSuccess) {
+    try {
+      await executeSupabaseRest('mvd_app_settings?id=eq.office_locks', 'PATCH', payload);
+      settingsUpdateSuccess = true;
+      settingsUpdateError = null;
+    } catch (restErr) {
+      settingsUpdateError = restErr;
+    }
+  }
+
+  if (!settingsUpdateSuccess) {
+    console.error("Failed to reset office locks in Supabase mvd_app_settings:", settingsUpdateError);
+    showToast(`Failed to reset office locks in Supabase: ${settingsUpdateError?.message || settingsUpdateError}`, 'error');
+    return;
+  }
+
+  // 3. ONLY after backend persistence succeeds: Clear local stores and UI
   const emptyLocks = {};
   localStorage.setItem('mvd_ot_office_locks', JSON.stringify(emptyLocks));
 
@@ -5420,14 +5715,6 @@ async function clearAllOfficeLocks() {
   if (typeof window.removeAllOfficeLocks === 'function') {
     window.removeAllOfficeLocks();
   }
-
-  // Clear from mvd_office_locks table
-  try {
-    const client = (typeof getSupabaseClient === 'function' ? getSupabaseClient() : null) || window.supabaseClient || supabaseClient;
-    if (client) {
-      await client.from('mvd_office_locks').delete().neq('office_code', '');
-    }
-  } catch (e) {}
 
   // Clear owner fields in IT inventory store if any
   try {
@@ -5446,7 +5733,6 @@ async function clearAllOfficeLocks() {
     }
   } catch (e) {}
 
-  await saveOfficeLocksToSupabase(emptyLocks);
   renderAdminOfficeLocksTable();
 
   const currentSelectedOffice = document.getElementById('otMainOfficeSelect')?.value;
