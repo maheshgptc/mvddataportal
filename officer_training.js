@@ -397,8 +397,7 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
     try {
       const bc = new BroadcastChannel('mvd_office_status_channel');
       bc.onmessage = (event) => {
-        if (!event.data) return;
-        if (event.data.type === 'OFFICE_REVERTED') {
+        if (event.data && event.data.type === 'OFFICE_REVERTED') {
           const revCode = event.data.officeCode;
           const snapStore = (typeof window !== 'undefined' && window.otReportSnapshotsStore) || otReportSnapshotsStore || {};
           const snap = snapStore[revCode];
@@ -415,32 +414,6 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
             if (typeof checkOfficeAccessAndLock === 'function') checkOfficeAccessAndLock(curOffice);
             if (typeof renderOfficeEditOptionList === 'function') renderOfficeEditOptionList(curOffice);
           }
-        } else if (event.data.type === 'LOCK_CLEARED') {
-          const clearedCode = event.data.officeCode;
-          const clearedCanon = event.data.canonical;
-          if (clearedCode && typeof otOfficeLocks !== 'undefined' && otOfficeLocks) delete otOfficeLocks[clearedCode];
-          if (clearedCanon && typeof otOfficeLocks !== 'undefined' && otOfficeLocks) delete otOfficeLocks[clearedCanon];
-          if (window.otOfficeLocks) {
-            if (clearedCode) delete window.otOfficeLocks[clearedCode];
-            if (clearedCanon) delete window.otOfficeLocks[clearedCanon];
-          }
-          const curOffice = document.getElementById('otMainOfficeSelect')?.value;
-          if (curOffice && typeof checkOfficeAccessAndLock === 'function') {
-            checkOfficeAccessAndLock(curOffice);
-          }
-          if (typeof renderAdminOfficeLocksTable === 'function') renderAdminOfficeLocksTable();
-        } else if (event.data.type === 'ALL_LOCKS_CLEARED') {
-          if (typeof otOfficeLocks !== 'undefined' && otOfficeLocks) {
-            for (const k in otOfficeLocks) delete otOfficeLocks[k];
-          }
-          if (window.otOfficeLocks) {
-            for (const k in window.otOfficeLocks) delete window.otOfficeLocks[k];
-          }
-          const curOffice = document.getElementById('otMainOfficeSelect')?.value;
-          if (curOffice && typeof checkOfficeAccessAndLock === 'function') {
-            checkOfficeAccessAndLock(curOffice);
-          }
-          if (typeof renderAdminOfficeLocksTable === 'function') renderAdminOfficeLocksTable();
         }
       };
     } catch (err) {}
