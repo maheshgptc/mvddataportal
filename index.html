@@ -1350,102 +1350,7 @@
 
 
 
-        <!-- Custom In-App Confirmation Modal (Replaces browser confirm) -->
-        <div id="mvdCustomConfirmModal" class="modal-overlay" style="display: none; z-index: 100000;">
-          <div class="modal-card" style="max-width: 450px; padding: 24px; border-radius: 12px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.3); border: 1px solid #e2e8f0;">
-            <div style="display: flex; align-items: flex-start; gap: 14px;">
-              <div id="mvdConfirmIcon" style="width: 44px; height: 44px; border-radius: 50%; background: #fee2e2; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                <i class="fa-solid fa-triangle-exclamation" style="color: #dc2626; font-size: 1.25rem;"></i>
-              </div>
-              <div style="flex: 1;">
-                <h3 id="mvdConfirmTitle" style="margin: 0 0 6px 0; font-size: 1.12rem; font-weight: 700; color: #0f172a;">Confirm Action</h3>
-                <div id="mvdConfirmMessage" style="margin: 0; font-size: 0.92rem; color: #475569; line-height: 1.5;"></div>
-              </div>
-            </div>
-            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px;">
-              <button type="button" id="mvdConfirmCancelBtn" class="btn btn-secondary" style="padding: 7px 18px; font-weight: 600;">Cancel</button>
-              <button type="button" id="mvdConfirmOkBtn" class="btn btn-danger" style="padding: 7px 20px; font-weight: 600;">Confirm</button>
-            </div>
-          </div>
         </div>
-
-        <!-- Admin Edit Office Lock Modal -->
-        <div id="adminEditOfficeLockModal" class="modal-overlay" style="display: none; z-index: 100000;">
-          <div class="modal-card" style="max-width: 500px; padding: 24px;">
-            <div class="modal-header" style="border-bottom: 2px solid var(--primary-600); padding-bottom: 12px;">
-              <h3 style="color: var(--primary-900); margin: 0; font-size: 1.15rem;">
-                <i class="fa-solid fa-user-lock" style="color: var(--primary-600);"></i> Edit Authorised Data Entry User
-              </h3>
-              <button type="button" class="btn btn-outline btn-sm" onclick="closeEditOfficeLockModal()"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-
-            <form onsubmit="handleSaveOfficeLock(event)">
-              <input type="hidden" id="editLockOfficeCode">
-              
-              <div style="background: #f1f5f9; padding: 12px 16px; border-radius: 8px; margin: 16px 0;">
-                <div style="font-size: 0.8rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700;">Target MVD Office</div>
-                <div id="editLockOfficeDisplay" style="font-size: 1.05rem; font-weight: 700; color: #0f172a; margin-top: 2px;"></div>
-              </div>
-
-              <div class="form-group" style="margin-bottom: 16px;">
-                <label for="editLockEmailInput"><i class="fa-solid fa-envelope"></i> Authorised Gmail ID <span class="req-star">*</span></label>
-                <input type="email" id="editLockEmailInput" class="form-control" placeholder="e.g. officer.kl01@gmail.com" required>
-                <small style="color: var(--text-muted); font-size: 0.8rem; margin-top: 4px; display: block;">
-                  Only this Google account will be authorized to enter and edit officer profiles for this office.
-                </small>
-              </div>
-
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--border-color);">
-                <button type="button" class="btn btn-outline btn-danger btn-sm" onclick="handleClearCurrentOfficeLock()">
-                  <i class="fa-solid fa-unlock"></i> Clear Lock (Open Office)
-                </button>
-                <div style="display: flex; gap: 8px;">
-                  <button type="button" class="btn btn-secondary" onclick="closeEditOfficeLockModal()">Cancel</button>
-                  <button type="submit" class="btn btn-primary" id="btnSaveOfficeLock">
-                    <i class="fa-solid fa-check"></i> Save Authorised User
-                  </button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>
-
-        <!-- Admin Revert Forwarding Status Modal (Undo Send to TC) -->
-        <div id="adminRevertForwardModal" class="modal-overlay" style="display: none; z-index: 100000;">
-          <div class="modal-card" style="max-width: 520px; padding: 24px;">
-            <div class="modal-header" style="border-bottom: 2px solid #dc2626; padding-bottom: 12px;">
-              <h3 style="color: #991b1b; margin: 0; font-size: 1.15rem;">
-                <i class="fa-solid fa-rotate-left" style="color: #dc2626;"></i> Revert Office Forwarding Status
-              </h3>
-              <button type="button" class="btn btn-outline btn-sm" onclick="closeAdminRevertForwardModal()"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-
-            <div style="margin: 16px 0;">
-              <p style="font-size: 0.88rem; color: #475569; margin: 0 0 14px 0; line-height: 1.5;">
-                Select an office that was mistakenly marked as <strong>"Sent to Transport Commissionerate"</strong>. Reverting resets its status, permitting the authorized user to make further profile updates.
-              </p>
-
-              <div class="form-group" style="margin-bottom: 16px;">
-                <label for="adminRevertOfficeSelect"><i class="fa-solid fa-building"></i> Forwarded MVD Office <span class="req-star">*</span></label>
-                <select id="adminRevertOfficeSelect" class="form-control" onchange="handleAdminRevertOfficeSelectChange()" style="font-size: 0.88rem;">
-                  <option value="">-- Loading Forwarded Offices --</option>
-                </select>
-              </div>
-
-              <!-- Live details preview -->
-              <div id="adminRevertOfficeDetails" style="display: none; margin-bottom: 16px;"></div>
-            </div>
-
-            <div class="modal-actions" style="display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid var(--border-color); padding-top: 14px;">
-              <button type="button" class="btn btn-outline" onclick="closeAdminRevertForwardModal()">Cancel</button>
-              <button type="button" id="btnSubmitRevertOffice" class="btn btn-danger" onclick="submitAdminRevertOfficeModal()" style="font-weight: 700; display: inline-flex; align-items: center; gap: 6px;">
-                <i class="fa-solid fa-rotate-left"></i> Confirm Revert &amp; Unlock
-              </button>
-            </div>
-          </div>
-        </div>
-
-
 
         <!-- ==========================================================================
              ADMIN SESSION CONTAINER
@@ -3056,6 +2961,101 @@
           </button>
           <button type="button" class="btn btn-secondary btn-sm" onclick="closeAdminOfficeSummaryModal()">Close</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom In-App Confirmation Modal (Replaces browser confirm) -->
+  <div id="mvdCustomConfirmModal" class="modal-overlay" style="display: none; z-index: 100000;">
+    <div class="modal-card" style="max-width: 450px; padding: 24px; border-radius: 12px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.3); border: 1px solid #e2e8f0;">
+      <div style="display: flex; align-items: flex-start; gap: 14px;">
+        <div id="mvdConfirmIcon" style="width: 44px; height: 44px; border-radius: 50%; background: #fee2e2; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+          <i class="fa-solid fa-triangle-exclamation" style="color: #dc2626; font-size: 1.25rem;"></i>
+        </div>
+        <div style="flex: 1;">
+          <h3 id="mvdConfirmTitle" style="margin: 0 0 6px 0; font-size: 1.12rem; font-weight: 700; color: #0f172a;">Confirm Action</h3>
+          <div id="mvdConfirmMessage" style="margin: 0; font-size: 0.92rem; color: #475569; line-height: 1.5;"></div>
+        </div>
+      </div>
+      <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px;">
+        <button type="button" id="mvdConfirmCancelBtn" class="btn btn-secondary" style="padding: 7px 18px; font-weight: 600;">Cancel</button>
+        <button type="button" id="mvdConfirmOkBtn" class="btn btn-danger" style="padding: 7px 20px; font-weight: 600;">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Edit Office Lock Modal -->
+  <div id="adminEditOfficeLockModal" class="modal-overlay" style="display: none; z-index: 100000;">
+    <div class="modal-card" style="max-width: 500px; padding: 24px;">
+      <div class="modal-header" style="border-bottom: 2px solid var(--primary-600); padding-bottom: 12px;">
+        <h3 style="color: var(--primary-900); margin: 0; font-size: 1.15rem;">
+          <i class="fa-solid fa-user-lock" style="color: var(--primary-600);"></i> Edit Authorised Data Entry User
+        </h3>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeEditOfficeLockModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <form onsubmit="handleSaveOfficeLock(event)">
+        <input type="hidden" id="editLockOfficeCode">
+        
+        <div style="background: #f1f5f9; padding: 12px 16px; border-radius: 8px; margin: 16px 0;">
+          <div style="font-size: 0.8rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700;">Target MVD Office</div>
+          <div id="editLockOfficeDisplay" style="font-size: 1.05rem; font-weight: 700; color: #0f172a; margin-top: 2px;"></div>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 16px;">
+          <label for="editLockEmailInput"><i class="fa-solid fa-envelope"></i> Authorised Gmail ID <span class="req-star">*</span></label>
+          <input type="email" id="editLockEmailInput" class="form-control" placeholder="e.g. officer.kl01@gmail.com" required>
+          <small style="color: var(--text-muted); font-size: 0.8rem; margin-top: 4px; display: block;">
+            Only this Google account will be authorized to enter and edit officer profiles for this office.
+          </small>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--border-color);">
+          <button type="button" class="btn btn-outline btn-danger btn-sm" onclick="handleClearCurrentOfficeLock()">
+            <i class="fa-solid fa-unlock"></i> Clear Lock (Open Office)
+          </button>
+          <div style="display: flex; gap: 8px;">
+            <button type="button" class="btn btn-secondary" onclick="closeEditOfficeLockModal()">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="btnSaveOfficeLock">
+              <i class="fa-solid fa-check"></i> Save Authorised User
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin Revert Forwarding Status Modal (Undo Send to TC) -->
+  <div id="adminRevertForwardModal" class="modal-overlay" style="display: none; z-index: 100000;">
+    <div class="modal-card" style="max-width: 520px; padding: 24px;">
+      <div class="modal-header" style="border-bottom: 2px solid #dc2626; padding-bottom: 12px;">
+        <h3 style="color: #991b1b; margin: 0; font-size: 1.15rem;">
+          <i class="fa-solid fa-rotate-left" style="color: #dc2626;"></i> Revert Office Forwarding Status
+        </h3>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeAdminRevertForwardModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div style="margin: 16px 0;">
+        <p style="font-size: 0.88rem; color: #475569; margin: 0 0 14px 0; line-height: 1.5;">
+          Select an office that was mistakenly marked as <strong>"Sent to Transport Commissionerate"</strong>. Reverting resets its status, permitting the authorized user to make further profile updates.
+        </p>
+
+        <div class="form-group" style="margin-bottom: 16px;">
+          <label for="adminRevertOfficeSelect"><i class="fa-solid fa-building"></i> Forwarded MVD Office <span class="req-star">*</span></label>
+          <select id="adminRevertOfficeSelect" class="form-control" onchange="handleAdminRevertOfficeSelectChange()" style="font-size: 0.88rem;">
+            <option value="">-- Loading Forwarded Offices --</option>
+          </select>
+        </div>
+
+        <!-- Live details preview -->
+        <div id="adminRevertOfficeDetails" style="display: none; margin-bottom: 16px;"></div>
+      </div>
+
+      <div class="modal-actions" style="display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid var(--border-color); padding-top: 14px;">
+        <button type="button" class="btn btn-outline" onclick="closeAdminRevertForwardModal()">Cancel</button>
+        <button type="button" id="btnSubmitRevertOffice" class="btn btn-danger" onclick="submitAdminRevertOfficeModal()" style="font-weight: 700; display: inline-flex; align-items: center; gap: 6px;">
+          <i class="fa-solid fa-rotate-left"></i> Confirm Revert &amp; Unlock
+        </button>
       </div>
     </div>
   </div>
