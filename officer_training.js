@@ -415,6 +415,25 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
             if (typeof checkOfficeAccessAndLock === 'function') checkOfficeAccessAndLock(curOffice);
             if (typeof renderOfficeEditOptionList === 'function') renderOfficeEditOptionList(curOffice);
           }
+        } else if (event.data.type === 'LOCK_UPDATED') {
+          const updatedCode = event.data.officeCode;
+          const updatedCanon = event.data.canonical || ((typeof getCanonicalOfficeCode === 'function') ? getCanonicalOfficeCode(updatedCode) : updatedCode);
+          const updatedEmail = (event.data.email || '').trim().toLowerCase();
+          if (updatedEmail) {
+            if (updatedCode) otOfficeLocks[updatedCode] = updatedEmail;
+            if (updatedCanon) otOfficeLocks[updatedCanon] = updatedEmail;
+            if (window.otOfficeLocks) {
+              if (updatedCode) window.otOfficeLocks[updatedCode] = updatedEmail;
+              if (updatedCanon) window.otOfficeLocks[updatedCanon] = updatedEmail;
+            }
+            localStorage.setItem('mvd_ot_office_locks', JSON.stringify(otOfficeLocks));
+          }
+          const curOffice = document.getElementById('otMainOfficeSelect')?.value;
+          if (curOffice && typeof checkOfficeAccessAndLock === 'function') {
+            checkOfficeAccessAndLock(curOffice);
+          }
+          if (typeof renderAdminOfficeLocksTable === 'function') renderAdminOfficeLocksTable();
+          if (typeof updateViewEnteredDataButtonVisibility === 'function') updateViewEnteredDataButtonVisibility();
         } else if (event.data.type === 'LOCK_CLEARED') {
           const clearedCode = event.data.officeCode;
           const clearedCanon = event.data.canonical;
@@ -620,6 +639,16 @@ function getCanonicalOfficeCode(office) {
 
   if (upper.includes('TCO') || upper.includes('COMMISSIONERATE')) {
     return 'TCO';
+  }
+
+  // Handle standard KL/KLE codes (e.g. "KL06", "KL-06", "KL 06", "KLE06")
+  const kleMatch = upper.match(/^KLE[ -]?(\d{1,2})/i);
+  if (kleMatch) {
+    return `KLE${kleMatch[1].padStart(2, '0')}`;
+  }
+  const klMatch = upper.match(/^KL[ -]?(\d{1,2})/i);
+  if (klMatch) {
+    return `KL${klMatch[1].padStart(2, '0')}`;
   }
 
   for (const off of masterList) {
@@ -1984,10 +2013,19 @@ async function acquireOrVerifyOfficeLock(officeCode, userEmail, userName) {
       if (existEmail === cleanEmail) {
         return { success: true, owner: existing.locked_email };
       } else {
+        if (canonical) {
+          otOfficeLocks[canonical] = existing.locked_email;
+          localStorage.setItem('mvd_ot_office_locks', JSON.stringify(otOfficeLocks));
+          window.otOfficeLocks = otOfficeLocks;
+        }
+        const isAdmOverride = existing.locked_by_name === 'Admin Override';
+        const msg = isAdmOverride
+          ? `Submission failed: This office has been assigned by the Administrator to ${existing.locked_email}. You cannot submit data for this office.`
+          : "Submission failed: This office was just locked by another user. You cannot submit data for this office.";
         return {
           success: false,
           owner: existing.locked_email,
-          message: "Submission failed: This office was just locked by another user. You cannot submit data for this office."
+          message: msg
         };
       }
     }
@@ -2069,8 +2107,8 @@ async function handleSaveDraft() {
       delete otOfficeLocks['DTC'];
       localStorage.setItem('mvd_ot_office_locks', JSON.stringify(otOfficeLocks));
       window.otOfficeLocks = otOfficeLocks;
-      if (typeof saveOfficeLocksToSupabase === 'function') {
-        saveOfficeLocksToSupabase(otOfficeLocks);
+      if (typeof saveSingleOfficeLockToSupabase === 'function') {
+        saveSingleOfficeLockToSupabase(canonical, currentEmail, (data.enteredBy?.fullName || ''), isAdmin);
       }
     }
   }
@@ -2138,8 +2176,8 @@ async function handleProfileSubmit(e) {
       delete otOfficeLocks['DTC'];
       localStorage.setItem('mvd_ot_office_locks', JSON.stringify(otOfficeLocks));
       window.otOfficeLocks = otOfficeLocks;
-      if (typeof saveOfficeLocksToSupabase === 'function') {
-        saveOfficeLocksToSupabase(otOfficeLocks);
+      if (typeof saveSingleOfficeLockToSupabase === 'function') {
+        saveSingleOfficeLockToSupabase(canonical, currentEmail, (data.enteredBy?.fullName || ''), isAdmin);
       }
     }
   }
@@ -5096,8 +5134,13 @@ function subscribeToRealtimeOfficerProfiles() {
               }
             }
           } else if (newRec && newRec.office_code && newRec.locked_email) {
-            otOfficeLocks[canonical] = newRec.locked_email.trim();
-            if (window.otOfficeLocks) window.otOfficeLocks[canonical] = newRec.locked_email.trim();
+            const cleanNewEmail = newRec.locked_email.trim();
+            otOfficeLocks[canonical] = cleanNewEmail;
+            if (officeCode && officeCode !== canonical) otOfficeLocks[officeCode] = cleanNewEmail;
+            if (window.otOfficeLocks) {
+              window.otOfficeLocks[canonical] = cleanNewEmail;
+              if (officeCode && officeCode !== canonical) window.otOfficeLocks[officeCode] = cleanNewEmail;
+            }
           }
 
           localStorage.setItem('mvd_ot_office_locks', JSON.stringify(otOfficeLocks));

@@ -2384,7 +2384,7 @@ function handleServiceReportChange(val) {
   if (dateInput) dateInput.required = (val === 'Yes');
 }
 
-function calculateNonWorkingDesktops() {}
+function calculateNonWorkingDesktops() { }
 
 // --- 13. IT FORM SUBMISSION & CLOUD SAVING ---
 async function handleFormSubmit(e) {
@@ -3080,7 +3080,7 @@ function downloadEnteredOfficeSummaryPDF(officeName) {
       2: { cellWidth: 93, halign: 'center', textColor: [185, 28, 28] },
       3: { cellWidth: 94, halign: 'center', fontStyle: 'bold' }
     },
-    didParseCell: function(cellData) {
+    didParseCell: function (cellData) {
       if (cellData.row.index === 4) {
         cellData.cell.styles.fontStyle = 'bold';
         cellData.cell.styles.fillColor = [241, 245, 249];
@@ -3121,7 +3121,7 @@ function downloadEnteredOfficeSummaryPDF(officeName) {
       3: { cellWidth: 75, halign: 'center' },
       4: { cellWidth: 75, halign: 'center', fontStyle: 'bold' }
     },
-    didParseCell: function(cellData) {
+    didParseCell: function (cellData) {
       if (cellData.row.index === 5) {
         cellData.cell.styles.fontStyle = 'bold';
         cellData.cell.styles.fillColor = [241, 245, 249];
@@ -3215,7 +3215,7 @@ function downloadEnteredOfficeSummaryPDF(officeName) {
       1: { cellWidth: 95, halign: 'center', fontStyle: 'bold' },
       2: { cellWidth: 220 }
     },
-    didParseCell: function(cellData) {
+    didParseCell: function (cellData) {
       if (cellData.row.index === 4) {
         cellData.cell.styles.fontStyle = 'bold';
         cellData.cell.styles.fillColor = [241, 245, 249];
@@ -3766,7 +3766,7 @@ function renderAdminDashboard() {
           legend: { position: 'bottom' },
           tooltip: {
             callbacks: {
-              label: function(context) {
+              label: function (context) {
                 const total = upsWorkingCount + upsNotWorkingCount;
                 const val = context.raw || 0;
                 const pct = total > 0 ? ((val / total) * 100).toFixed(1) : 0;
@@ -3884,8 +3884,8 @@ function renderAdminDashboard() {
   // Row 5: Battery Infrastructure Audit & Provisioning Grid
   const batGridEl = document.getElementById('batteryDetailsGrid');
   if (batGridEl) {
-    const topMakes = Object.entries(batteryMakes).sort((a,b) => b[1] - a[1]).slice(0, 3).map(m => m[0]).join(', ') || 'Exide, Amaron, Quanta';
-    const topAh = Object.entries(batteryAhs).sort((a,b) => b[1] - a[1]).slice(0, 3).map(m => m[0]).join(', ') || '42 Ah, 65 Ah, 100 Ah';
+    const topMakes = Object.entries(batteryMakes).sort((a, b) => b[1] - a[1]).slice(0, 3).map(m => m[0]).join(', ') || 'Exide, Amaron, Quanta';
+    const topAh = Object.entries(batteryAhs).sort((a, b) => b[1] - a[1]).slice(0, 3).map(m => m[0]).join(', ') || '42 Ah, 65 Ah, 100 Ah';
 
     batGridEl.innerHTML = `
       <div class="metric-card emerald" onclick="drillDownDashboard('power')" style="cursor: pointer;" title="Click for Battery Bank Details">
@@ -4064,11 +4064,11 @@ function renderItDrillDownContent() {
     const q = itDrillDownState.searchQuery;
     list = list.filter(e => {
       return (e.officeName && e.officeName.toLowerCase().includes(q)) ||
-             (e.availableNetwork && e.availableNetwork.toLowerCase().includes(q)) ||
-             (e.operatingSystem && e.operatingSystem.toLowerCase().includes(q)) ||
-             (e.entryOfficerName && e.entryOfficerName.toLowerCase().includes(q)) ||
-             (e.createdOfficerName && e.createdOfficerName.toLowerCase().includes(q)) ||
-             (e.remarks && e.remarks.toLowerCase().includes(q));
+        (e.availableNetwork && e.availableNetwork.toLowerCase().includes(q)) ||
+        (e.operatingSystem && e.operatingSystem.toLowerCase().includes(q)) ||
+        (e.entryOfficerName && e.entryOfficerName.toLowerCase().includes(q)) ||
+        (e.createdOfficerName && e.createdOfficerName.toLowerCase().includes(q)) ||
+        (e.remarks && e.remarks.toLowerCase().includes(q));
     });
   }
 
@@ -4279,9 +4279,9 @@ function renderItDrillDownContent() {
 
     tableHtml += `
       <td style="text-align: center;">
-        ${isReported 
-          ? '<span class="badge badge-working" style="font-size: 0.72rem;"><i class="fa-solid fa-check"></i> Reported</span>' 
-          : '<span class="badge badge-warning" style="font-size: 0.72rem;"><i class="fa-solid fa-clock"></i> Pending</span>'}
+        ${isReported
+        ? '<span class="badge badge-working" style="font-size: 0.72rem;"><i class="fa-solid fa-check"></i> Reported</span>'
+        : '<span class="badge badge-warning" style="font-size: 0.72rem;"><i class="fa-solid fa-clock"></i> Pending</span>'}
       </td>
     `;
 
@@ -4429,7 +4429,7 @@ function exportDrillDownToCSV() {
 }
 
 // --- 17. ADMIN IT TABLES & CSV EXPORTS ---
-function renderPublicDataTable() {}
+function renderPublicDataTable() { }
 
 function renderAdminDataTable() {
   const tbody = document.getElementById('adminTableBody');
@@ -5098,7 +5098,7 @@ async function saveOfficeLocksToSupabase(locks) {
         if (activeKeys.length > 0) {
           // Remove from mvd_office_locks any rows that are no longer in activeKeys
           const inFilter = `("${activeKeys.join('","')}")`;
-          await executeSupabaseRest(`mvd_office_locks?office_code=not.in.${encodeURIComponent(inFilter)}`, 'DELETE').catch(() => {});
+          await executeSupabaseRest(`mvd_office_locks?office_code=not.in.${encodeURIComponent(inFilter)}`, 'DELETE').catch(() => { });
 
           const lockEntries = activeEntries.map(([code, email]) => ({
             office_code: code,
@@ -5127,7 +5127,7 @@ async function saveOfficeLocksToSupabase(locks) {
 
       if (activeKeys.length > 0) {
         const inFilter = `("${activeKeys.join('","')}")`;
-        await executeSupabaseRest(`mvd_office_locks?office_code=not.in.${encodeURIComponent(inFilter)}`, 'DELETE').catch(() => {});
+        await executeSupabaseRest(`mvd_office_locks?office_code=not.in.${encodeURIComponent(inFilter)}`, 'DELETE').catch(() => { });
         const lockEntries = activeEntries.map(([code, email]) => ({
           office_code: code,
           locked_email: email,
@@ -5250,7 +5250,7 @@ function getCanonicalOfficeCode(office) {
     : (window.ALL_MVD_OFFICES && Array.isArray(window.ALL_MVD_OFFICES) ? window.ALL_MVD_OFFICES : []);
 
   if (masterList.length > 0) {
-    const found = masterList.find(o => 
+    const found = masterList.find(o =>
       o.code.toUpperCase() === upper ||
       o.displayName?.toUpperCase() === upper ||
       o.name.toUpperCase() === upper
@@ -5279,7 +5279,17 @@ function getCanonicalOfficeCode(office) {
     return 'TCO';
   }
 
-  // 4. Try matching prefix against masterList codes (e.g. "KL01 RTO..." -> "KL01", "KLE05..." -> "KLE05", "301 Checkpost..." -> "301")
+  // 4. Handle standard KL/KLE codes (e.g. "KL06", "KL-06", "KL 06", "KLE06")
+  const kleMatch = upper.match(/^KLE[ -]?(\d{1,2})/i);
+  if (kleMatch) {
+    return `KLE${kleMatch[1].padStart(2, '0')}`;
+  }
+  const klMatch = upper.match(/^KL[ -]?(\d{1,2})/i);
+  if (klMatch) {
+    return `KL${klMatch[1].padStart(2, '0')}`;
+  }
+
+  // 5. Try matching prefix against masterList codes (e.g. "KL01 RTO..." -> "KL01", "KLE05..." -> "KLE05", "301 Checkpost..." -> "301")
   for (const off of masterList) {
     if (off.code && upper.startsWith(off.code.toUpperCase())) {
       return off.code;
@@ -5567,8 +5577,8 @@ async function clearOfficeLock(code) {
   if (cleanCode && cleanCode.length <= 15) addCodeVariations(cleanCode);
 
   const masterList = getOfficeMasterList();
-  const matchedMaster = masterList.filter(o => 
-    o.code === canonical || 
+  const matchedMaster = masterList.filter(o =>
+    o.code === canonical ||
     (o.code && cleanCode && o.code.toUpperCase() === cleanCode.toUpperCase()) ||
     o.displayName === cleanCode ||
     o.name === cleanCode ||
@@ -5650,7 +5660,7 @@ async function clearOfficeLock(code) {
       if (!setFetchErr && setRow && setRow.menu_visibility) {
         liveLocks = typeof setRow.menu_visibility === 'object' ? setRow.menu_visibility : JSON.parse(setRow.menu_visibility);
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   if (!liveLocks || Object.keys(liveLocks).length === 0) {
@@ -5659,7 +5669,7 @@ async function clearOfficeLock(code) {
       if (Array.isArray(restRows) && restRows[0]?.menu_visibility) {
         liveLocks = typeof restRows[0].menu_visibility === 'object' ? restRows[0].menu_visibility : JSON.parse(restRows[0].menu_visibility);
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   if (!liveLocks || Object.keys(liveLocks).length === 0) {
@@ -5728,7 +5738,7 @@ async function clearOfficeLock(code) {
       for (const nameOrCode of allIdentifiers) {
         try {
           await client.from('mvd_it_equipment').update(clearEquipFields).eq('office_name', nameOrCode);
-        } catch (_) {}
+        } catch (_) { }
       }
     }
     if (canonical) {
@@ -5788,14 +5798,14 @@ async function clearOfficeLock(code) {
         Object.assign(inventoryStore, invStore);
       }
     }
-  } catch (e) {}
+  } catch (e) { }
 
   // 5. Broadcast to other open windows/tabs
   try {
     const bc = new BroadcastChannel('mvd_office_status_channel');
     bc.postMessage({ type: 'LOCK_CLEARED', officeCode: cleanCode, canonical: canonical });
     bc.close();
-  } catch (_) {}
+  } catch (_) { }
 
   // 6. Refresh UI
   renderAdminOfficeLocksTable();
@@ -5960,14 +5970,14 @@ async function clearAllOfficeLocks() {
     if (typeof inventoryStore !== 'undefined') {
       Object.assign(inventoryStore, invStore);
     }
-  } catch (e) {}
+  } catch (e) { }
 
   // 5. Broadcast to other open windows/tabs
   try {
     const bc = new BroadcastChannel('mvd_office_status_channel');
     bc.postMessage({ type: 'ALL_LOCKS_CLEARED' });
     bc.close();
-  } catch (_) {}
+  } catch (_) { }
 
   // 6. Refresh UI
   renderAdminOfficeLocksTable();
