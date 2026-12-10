@@ -4555,8 +4555,8 @@ function updateAdminSummaryScorecards() {
     if (trains.length > 0) withTrainings++;
   });
 
-  // Calculate Forwarding Status across all 105 offices
-  const totalOfficesCount = (typeof ALL_MVD_OFFICES !== 'undefined' && Array.isArray(ALL_MVD_OFFICES) && ALL_MVD_OFFICES.length > 0) ? ALL_MVD_OFFICES.length : 105;
+  // Calculate Forwarding Status across all 106 offices
+  const totalOfficesCount = (typeof ALL_MVD_OFFICES !== 'undefined' && Array.isArray(ALL_MVD_OFFICES) && ALL_MVD_OFFICES.length > 0) ? ALL_MVD_OFFICES.length : 106;
   const snapStore = (typeof window !== 'undefined' && window.otReportSnapshotsStore) || otReportSnapshotsStore || {};
   const forwardedOffices = new Set();
   Object.entries(snapStore).forEach(([c, snap]) => {
@@ -4628,7 +4628,7 @@ function renderAdminSummaryReportView() {
 
   const select = document.getElementById('adminSubViewReportOfficeSelect');
   if (select && select.options.length <= 1) {
-    select.innerHTML = '<option value="">-- Select Office across all 105 Offices --</option>';
+    select.innerHTML = '<option value="">-- Select Office across all 106 Offices --</option>';
     Object.entries(OT_OFFICE_GROUPS).forEach(([groupName, offices]) => {
       const optgroup = document.createElement('optgroup');
       optgroup.label = groupName;
@@ -4684,7 +4684,7 @@ function openAdminOfficeSummaryModal(officeCode) {
 
   const select = document.getElementById('adminModalReportOfficeSelect');
   if (select && select.options.length <= 1) {
-    select.innerHTML = '<option value="">-- Select Any of 105 MVD Offices --</option>';
+    select.innerHTML = '<option value="">-- Select Any of 106 MVD Offices --</option>';
     Object.entries(OT_OFFICE_GROUPS).forEach(([groupName, offices]) => {
       const optgroup = document.createElement('optgroup');
       optgroup.label = groupName;
@@ -5924,8 +5924,8 @@ function updateOfficerDashboardKpis(allOfficers, filteredOfficers) {
   if (elWilling) elWilling.textContent = willing;
   if (elWillingPct) elWillingPct.textContent = total > 0 ? `${Math.round((willing / total) * 100)}% ready for special duties` : '0% ready for special duties';
 
-  // Calculate Offices Reported (entered / Not entered) metric across 105 MVD offices
-  const totalOfficesCount = (typeof ALL_MVD_OFFICES !== 'undefined' && Array.isArray(ALL_MVD_OFFICES) && ALL_MVD_OFFICES.length > 0) ? ALL_MVD_OFFICES.length : 105;
+  // Calculate Offices Reported (entered / Not entered) metric across 106 MVD offices
+  const totalOfficesCount = (typeof ALL_MVD_OFFICES !== 'undefined' && Array.isArray(ALL_MVD_OFFICES) && ALL_MVD_OFFICES.length > 0) ? ALL_MVD_OFFICES.length : 106;
   const enteredOfficeCodes = new Set();
   (allOfficers || []).forEach(o => {
     if (o && o.officeCode) {
@@ -6825,7 +6825,7 @@ function exportOfficerDashboardToExcel() {
     else offPending++;
   });
 
-  const totalOfficesCount = (typeof ALL_MVD_OFFICES !== 'undefined' && Array.isArray(ALL_MVD_OFFICES) && ALL_MVD_OFFICES.length > 0) ? ALL_MVD_OFFICES.length : 105;
+  const totalOfficesCount = (typeof ALL_MVD_OFFICES !== 'undefined' && Array.isArray(ALL_MVD_OFFICES) && ALL_MVD_OFFICES.length > 0) ? ALL_MVD_OFFICES.length : 106;
   const enteredOfficeCodes = new Set();
   officers.forEach(o => { if (o && o.officeCode) enteredOfficeCodes.add(getCanonicalOfficeCode(o.officeCode) || o.officeCode); });
   const enteredCount = enteredOfficeCodes.size;
@@ -6948,7 +6948,7 @@ function exportOfficerDashboardToPDF() {
     else offPending++;
   });
 
-  const totalOfficesCount = (typeof ALL_MVD_OFFICES !== 'undefined' && Array.isArray(ALL_MVD_OFFICES) && ALL_MVD_OFFICES.length > 0) ? ALL_MVD_OFFICES.length : 105;
+  const totalOfficesCount = (typeof ALL_MVD_OFFICES !== 'undefined' && Array.isArray(ALL_MVD_OFFICES) && ALL_MVD_OFFICES.length > 0) ? ALL_MVD_OFFICES.length : 106;
   const enteredOfficeCodes = new Set();
   officers.forEach(o => { if (o && o.officeCode) enteredOfficeCodes.add(getCanonicalOfficeCode(o.officeCode) || o.officeCode); });
   const enteredCount = enteredOfficeCodes.size;
