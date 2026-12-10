@@ -45,6 +45,7 @@ const MVD_OFFICES = [
   "KL16 RTO, Attingal",
   "KL17 RTO, Muvattupuzha",
   "KL18 RTO, Vadakara",
+  "KL90 RTO NS 2, Thiruvananthapuram",
   "KL19 SRTO, Parassala",
   "KL20 SRTO, Neyyattinkara",
   "KL21 SRTO, Nedumangad",

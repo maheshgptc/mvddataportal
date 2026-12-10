@@ -65,7 +65,8 @@ const OT_OFFICE_GROUPS = {
     { code: "KL15", name: "RTO NS, Thiruvananthapuram" },
     { code: "KL16", name: "RTO, Attingal" },
     { code: "KL17", name: "RTO, Muvattupuzha" },
-    { code: "KL18", name: "RTO, Vadakara" }
+    { code: "KL18", name: "RTO, Vadakara" },
+    { code: "KL90", name: "RTO NS 2, Thiruvananthapuram" }
   ],
   "Sub-RTO Offices": [
     { code: "KL19", name: "SRTO, Parassala" },
